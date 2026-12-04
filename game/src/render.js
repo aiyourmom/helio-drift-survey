@@ -113,17 +113,54 @@ function drawStation(ctx, game) {
   ctx.arc(0, 0, r * 0.14, 0, Math.PI * 2);
   ctx.fill();
   ctx.restore();
-  drawBodyLabel(ctx, p, station.name, 'HOME — dock here to bank a haul', '#9fd8ff', r);
+  drawBodyLabel(ctx, game, p, station.name, 'HOME — dock here to bank a haul', '#9fd8ff', r);
 }
 
-function drawBodyLabel(ctx, p, name, sub, color, radius) {
+function drawBodyLabel(ctx, game, p, name, sub, color, radius) {
+  // No labels under an overlay screen (title / win / lose / pause): the
+  // overlay text owns the middle of the screen, and a dimmed label under it
+  // reads as a smudge — and a planet label can land on the minimap.
+  if (game.phase !== 'playing') return;
+  // A body whose centre is off the play area gets no label at all:
+  // clamping its label into view would park text over the top bar or
+  // another body's label instead of next to the body it names.
+  if (p.x < 0 || p.x > HUD.logPanelX || p.y < HUD.topBarHeight || p.y > CONFIG.viewHeight) return;
+  // Measure both lines first, so the label can be clamped as a whole box.
+  ctx.font = 'bold 14px ' + FONT;
+  const nameW = ctx.measureText(name).width;
+  ctx.font = '12px ' + FONT;
+  const subW = ctx.measureText(sub).width;
+  const halfW = Math.max(nameW, subW) / 2;
+  // Keep the whole label inside the play area: on screen at the left, and
+  // clear of the SURVEY LOG panel on the right.
+  const cx = Math.min(Math.max(p.x, halfW + 8), HUD.logPanelX - halfW - 8);
+  let nameY = p.y - radius - 22;
+  let subY = p.y - radius - 7;
+  // Keep the label clear of the STAR CHART minimap at bottom-left: if the
+  // box would overlap it, lift the label above the minimap's top edge.
+  const top = nameY - 13;
+  const bottom = subY + 4;
+  const hitsMinimap =
+    cx - halfW < HUD.minimapX + HUD.minimapWidth + 4 &&
+    cx + halfW > HUD.minimapX - 4 &&
+    bottom > HUD.minimapY && top < HUD.minimapY + HUD.minimapHeight;
+  if (hitsMinimap) {
+    subY = HUD.minimapY - 12;
+    nameY = subY - 15;
+  }
+  // Keep the label below the top bar; if it would sit under the bar, hang
+  // it below the body instead of above it.
+  if (nameY - 13 < HUD.topBarHeight + 6) {
+    nameY = p.y + radius + 18;
+    subY = p.y + radius + 33;
+  }
   ctx.textAlign = 'center';
   ctx.font = 'bold 14px ' + FONT;
   ctx.fillStyle = color;
-  ctx.fillText(name, p.x, p.y - radius - 22);
+  ctx.fillText(name, cx, nameY);
   ctx.font = '12px ' + FONT;
   ctx.fillStyle = 'rgba(220, 230, 255, 0.75)';
-  ctx.fillText(sub, p.x, p.y - radius - 7);
+  ctx.fillText(sub, cx, subY);
 }
 
 function drawBody(ctx, game, body) {
@@ -203,7 +240,7 @@ function drawBody(ctx, game, body) {
   const sub = body.scanned
     ? 'SURVEYED · +' + body.crystal + ' Xenocrystal'
     : 'UNSCANNED — fly close, press SPACE';
-  drawBodyLabel(ctx, p, body.name, sub, body.scanned ? '#8cf2c8' : '#ffffff', r);
+  drawBodyLabel(ctx, game, p, body.name, sub, body.scanned ? '#8cf2c8' : '#ffffff', r);
 }
 
 function drawShip(ctx, game) {
